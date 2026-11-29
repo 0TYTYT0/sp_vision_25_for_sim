@@ -14,12 +14,53 @@ cmake --build build/robottest --config Release --target robottest_vision
 
 运行目录中的 `robottest_aim.yaml` 提供仿真参数。确保程序能从 EXE 所在目录或 `PATH` 加载对应的 OpenCV、fmt、spdlog 和 yaml-cpp DLL。[Windows 构建说明](sim/README.md)
 
-## 在 RoboTest 中调试
+## 通信协议
 
 - 程序默认监听 `127.0.0.1:5600`。使用 `--port PORT` 改端口时，须同步修改 Unity 的 `Simulation Camera Port`。
 - RMUC27 和 RMUL27 3v3 默认开启 **外部自瞄程序**，可在比赛设置关闭。玩家操控哨兵或各步兵机型时，按住自瞄键启用外部跟踪和游戏内发射，松开后恢复手动操作。
-- 联机客机向主机提交通用云台目标角和发射请求，自瞄开关及按键状态留在本地。发射受游戏内射速、弹量、热量和裁判规则约束。
-- 当前通信版本为 v4。Unity 发送 `RBOB` 观测，C++ 返回 `RBTS` 指令。请搭配支持 v4 的 RoboTest，字段偏移见 RoboTest 仓库的 `Docs/SimulationCameraStream.md`。
+- 当前通信版本为 v4。Unity 发送 `RBOB` 观测，C++ 返回 `RBTS` 指令。请搭配支持 v4 的 RoboTest，字段偏移见下。
+
+### Unity → C++
+
+每帧由 108 字节帧头和 0 至 64 条 52 字节装甲板记录组成。整数和 IEEE 754 float32 均为小端。无目标时也发送空观测帧。
+
+| 帧头偏移 | 类型 | 内容 |
+| --- | --- | --- |
+| 0 | 4 字节 | ASCII 魔数 `RBOB` |
+| 4 | uint16 | 版本 `4` |
+| 6 | uint16 | 装甲板记录数 |
+| 8 | uint64 | 帧号 |
+| 16 | int64 | Unity 启动后的采集时间，微秒 |
+| 24 | float32 × 3 | 相机所在的 Unity 世界坐标 XYZ |
+| 36 | float32 × 4 | 相机从本地到 Unity 世界的四元数 XYZW |
+| 52 | float32 × 3 | 游戏内炮口在 Unity 世界中的位置 XYZ，作为弹道解算起点，米 |
+| 64 | float32 × 3 | 云台目标角参考系在 Unity 世界中的上方向 |
+| 76 | float32 × 3 | 云台目标角参考系在 Unity 世界中的零偏航前方向 |
+| 88 | float32 | 模拟发射器配置的初速度，米每秒 |
+| 92 | float32 | 当前目标偏航角，度，用于垂直方向的偏航约定 |
+| 96 | float32 × 3 | 游戏内炮口实际朝向在 Unity 世界中的 XYZ |
+
+每条装甲板记录先发 Unity EntityId（uint64），再发阵营、机器人编号和装甲板编号（三个 int32）。此后按四角顺序发送四对 float32，每对依次为归一化成像坐标 `x/z, y/z`。成像坐标使用 OpenCV 的右、下、前轴，已消除焦距和主点。解算使用的装甲板坐标以四角均值为原点，X 朝右，Y 朝下。
+
+### C++ → Unity
+
+每条回执 72 字节。C++ 使用上游 Tracker 处理解算后的观测，由 Aimer 生成游戏内云台指令，再由 Shooter 结合模拟炮口朝向生成发射许可。目标短暂丢失时，Tracker 可以继续输出跟踪预测。连接切换会重置跟踪状态。
+
+| 回执偏移 | 类型 | 内容 |
+| --- | --- | --- |
+| 0 | 4 字节 | ASCII 魔数 `RBTS` |
+| 4 | uint16 | 版本 `4` |
+| 6 | uint16 | 状态，`2` 解算完成（含无目标），`3` 有观测但无法解算 |
+| 8 | uint64 | 源帧号 |
+| 16 | uint32 | 成功解算的装甲板数量 |
+| 20 | uint32 | 处理耗时，微秒 |
+| 24 | uint64 | 选中装甲板的 Unity EntityId |
+| 32 | float32 | 选中装甲板到相机的距离，米 |
+| 36 | float32 × 3 | 选中装甲板在 Unity 世界中的位置 XYZ，米 |
+| 48 | float32 × 3 | 装甲板坐标系到 OpenCV 相机坐标系的 Rodrigues 旋转向量，弧度 |
+| 60 | uint32 | 标志位，最低位表示云台目标角有效，第二位表示请求游戏内发射 |
+| 64 | float32 | 绝对目标偏航，度，向右为正 |
+| 68 | float32 | 绝对目标俯仰，度，向下为正 |
 
 ---
 
