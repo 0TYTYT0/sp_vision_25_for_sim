@@ -1,6 +1,6 @@
-# RoboTest 仿真接入（Windows x64）
+# sp_ProjectSim 仿真接入（Windows x64）
 
-本 fork 提供 `robottest_vision.exe`，用于在 RoboTest 中调试原框架的云台跟踪与游戏内发射。Unity 发送可见装甲板的四个归一化角点，以及同帧的相机姿态、云台参考系和模拟炮口状态。程序使用上游 **135 × 56 mm** 小装甲板模板做 PnP 解算，再由原框架的 `Tracker`、标准 `Aimer` 和 `Shooter` 返回绝对偏航、俯仰及游戏内发射许可。仿真入口通过 TCP 通信，角点由 Unity 提供。
+本 fork 提供 `robottest_vision.exe`，用于在 sp_ProjectSim 中调试原框架的云台跟踪与游戏内发射。Unity 发送可见装甲板的四个归一化角点，以及同帧的相机姿态、云台参考系和模拟炮口状态。程序使用上游 **135 × 56 mm** 小装甲板模板做 PnP 解算，再由原框架的 `Tracker`、标准 `Aimer` 和 `Shooter` 返回绝对偏航、俯仰及游戏内发射许可。仿真入口通过 TCP 通信，角点由 Unity 提供。
 
 ## 构建与启动
 
